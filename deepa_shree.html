@@ -1,0 +1,442 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Floating flower garden</title>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@1,500&family=Great+Vibes&display=swap');
+#birthdayMagic{position:fixed;inset:0;width:100%;height:100%;z-index:2;pointer-events:none}
+#birthdayWish{position:fixed;top:5%;left:0;width:100%;text-align:center;z-index:4;pointer-events:none;opacity:0;color:#ffe6bb;text-shadow:0 0 12px #ff94b7,0 0 32px #b84b82;line-height:1.05}
+#birthdayWish span{display:block;font:italic 500 clamp(22px,3vw,48px) 'Cormorant Garamond',Georgia,serif}
+#birthdayWish strong{display:block;font:400 clamp(34px,5vw,76px) 'Great Vibes',Georgia,cursive;padding:4px 12px}
+
+  html, body { margin: 0; height: 100%; background: #000; overflow: hidden; font-family: system-ui, sans-serif; }
+  #ui { position: fixed; left: 12px; top: 12px; z-index: 2; display: flex; gap: 8px; }
+  button, label { background: #1b0f1f; color: #ffc6e6; border: 1px solid #5a2b52; border-radius: 8px; padding: 7px 12px; font-size: 13px; cursor: pointer; }
+  input { display: none; }
+  #credit { position: fixed; right: 12px; bottom: 10px; color: #f3dcea; font-size: 12px; opacity: .55; }
+
+#intro{position:fixed;inset:0;z-index:10;display:grid;place-items:center;text-align:center;background:radial-gradient(ellipse at 50% 65%,#32162f,#080610 70%);color:#ffe6ee;transition:opacity 2s;font-family:Georgia,serif}#intro h1{font-size:clamp(28px,5vw,48px);font-weight:normal}#intro p{line-height:1.8}#intro button,#intro label{display:inline-block;margin:8px;padding:14px 24px;border-radius:30px}button:disabled{opacity:.4;cursor:default}#intro small{display:block;color:#d8b3c8}#poetry{position:fixed;z-index:3;top:43%;width:28%;text-align:center;color:#ffe8ce;font:italic clamp(17px,2.2vw,36px)/1.5 Georgia,serif;text-shadow:0 0 18px #e5a1a0;pointer-events:none;white-space:pre-line;opacity:0;transition:opacity .05s}#poetry.left{left:3%}#poetry.right{right:3%}@media(max-width:650px){#poetry.left,#poetry.right{left:5%;right:auto;width:90%;top:15%;font-size:18px}}#ui{display:none}
+</style>
+<script type="importmap">{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js", "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/" } }</script>
+</head>
+<body>
+<div id="intro"><div><div style="font-size:36px"></div><h1>A little surprise for you...</h1><p>Somewhere in my little universe,<br>there is still a garden that blooms just for you.</p><label>📷 Choose a photo<input id="photo" type="file" accept="image/*"></label><button id="enter" disabled>✨ Enter the garden</button><small id="status">Choose a photo to begin · Headphones recommended</small></div></div><div id="ui"><button id="replay">🌸 Play again</button><button id="mute">🔊 Sound</button></div><div id="poetry" aria-live="off"></div><audio id="music" preload="auto" src="Apna Bana Le.m4a"></audio>
+<canvas id="birthdayMagic"></canvas><div id="birthdayWish"><span>Happy Birthday</span><strong>Sooniya Bommai</strong></div><div id="credit"></div>
+<script type="module">
+// Floating flower garden: a heart-shaped meadow under a night sky. Every flower blinks like a fairy light,
+// butterflies fly above them, the camera spirals down from the sky, and then the flowers lift off and
+// float together into a picture (pick your own photo with the 📷 button). by @arpita_techai
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+
+// ---------------------------------------------------------------- settings (change these!)
+const FLOWERS = 3500;                 // flowers inside the heart
+const MEADOW = 5500;                  // flowers around the heart
+const HEART_SIZE = 5;                 // how big the heart is
+const BLINK_SPEED = 3;                // fairy-light blinks per second
+const BUTTERFLIES = 70;
+const FLOWER_COLOURS = ['#ff4f8b', '#ffb03a', '#b45cff', '#4f8bff', '#ff7ad9', '#fff2c4'];
+const RIM_COLOUR = '#ffffff';         // the flowers on the heart's border
+const SPIRAL_TIME = 7;                // seconds for the camera to come down
+const PHOTO_PETALS = 12000;            // petals that build your photo
+
+// ---------------------------------------------------------------- scene
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2)); renderer.setSize(innerWidth, innerHeight);
+renderer.toneMapping = THREE.ACESFilmicToneMapping; document.body.appendChild(renderer.domElement);
+const scene = new THREE.Scene(); scene.background = new THREE.Color(0x02030a); scene.fog = new THREE.FogExp2(0x02030a, 0.035);
+const camera = new THREE.PerspectiveCamera(45, innerWidth / innerHeight, 0.05, 300);
+const controls = new OrbitControls(camera, renderer.domElement); controls.enableDamping = true; controls.enabled = false;
+const composer = new EffectComposer(renderer);
+composer.addPass(new RenderPass(scene, camera));
+composer.addPass(new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), 0.15, 0.25, 0.85));
+composer.addPass(new OutputPass());
+
+// ground + stars + moon
+const ground = new THREE.Mesh(new THREE.CircleGeometry(60, 64), new THREE.MeshBasicMaterial({ color: 0x030805 }));
+ground.rotation.x = -Math.PI / 2; scene.add(ground);
+{
+  const p = []; for (let i = 0; i < 3000; i++) { const v = new THREE.Vector3().randomDirection().multiplyScalar(120); v.y = Math.abs(v.y) + 5; p.push(v.x, v.y, v.z); }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3));
+  scene.add(new THREE.Points(g, new THREE.PointsMaterial({ color: 0xffffff, size: 0.35, fog: false })));
+  const moon = new THREE.Mesh(new THREE.CircleGeometry(4, 48), new THREE.MeshBasicMaterial({ color: 0xfff6e0, fog: false }));
+  moon.position.set(30, 28, -90); moon.lookAt(0, 0, 0); scene.add(moon);
+}
+
+// ---------------------------------------------------------------- textures drawn with canvas
+function flowerTexture() {                       // 4 white flower shapes in a 2x2 atlas (tinted later)
+  const c = document.createElement('canvas'); c.width = c.height = 256; const x = c.getContext('2d');
+  const shapes = [[5, 0.42], [12, 0.2], [8, 0.3], [6, 0.38]];
+  shapes.forEach(([n, w], i) => {
+    const cx = (i % 2) * 128 + 64, cy = Math.floor(i / 2) * 128 + 64;
+    for (let k = 0; k < n; k++) {
+      x.save(); x.translate(cx, cy); x.rotate(k / n * Math.PI * 2);
+      const g = x.createLinearGradient(0, 0, 0, -56); g.addColorStop(0, '#fff'); g.addColorStop(1, 'rgba(255,255,255,0.55)');
+      x.fillStyle = g; x.beginPath(); x.ellipse(0, -30, 56 * w, 28, 0, 0, Math.PI * 2); x.fill(); x.restore();
+    }
+    x.fillStyle = '#ffd36b'; x.beginPath(); x.arc(cx, cy, 9, 0, Math.PI * 2); x.fill();
+  });
+  return new THREE.CanvasTexture(c);
+}
+function butterflyTexture() {
+  const c = document.createElement('canvas'); c.width = c.height = 128; const x = c.getContext('2d');
+  const g = x.createRadialGradient(64, 64, 4, 64, 64, 60); g.addColorStop(0, '#fff'); g.addColorStop(1, 'rgba(255,255,255,0.3)');
+  x.fillStyle = g;
+  for (const s of [-1, 1]) {
+    x.beginPath(); x.ellipse(64 + s * 28, 46, 26, 30, s * 0.5, 0, Math.PI * 2); x.fill();
+    x.beginPath(); x.ellipse(64 + s * 22, 86, 18, 22, -s * 0.4, 0, Math.PI * 2); x.fill();
+  }
+  x.fillStyle = '#222'; x.fillRect(61, 36, 6, 60);
+  return new THREE.CanvasTexture(c);
+}
+
+// ---------------------------------------------------------------- the heart garden
+const heart = (t) => [16 * Math.sin(t) ** 3, -(13 * Math.cos(t) - 5 * Math.cos(2 * t) - 2 * Math.cos(3 * t) - Math.cos(4 * t))];
+const RIM = []; for (let i = 0; i < 200; i++) { const [x, z] = heart(i / 200 * Math.PI * 2); RIM.push([x * HEART_SIZE / 16, z * HEART_SIZE / 16]); }
+function inHeart(x, z) {                          // is the point inside the heart outline?
+  let inside = false;
+  for (let i = 0, j = RIM.length - 1; i < RIM.length; j = i++) {
+    const [xi, zi] = RIM[i], [xj, zj] = RIM[j];
+    if ((zi > z) !== (zj > z) && x < (xj - xi) * (z - zi) / (zj - zi) + xi) inside = !inside;
+  }
+  return inside;
+}
+const pos = [], col = [], dat = [];
+function addFlower(x, y, z, colour, size, rim) {
+  const c = new THREE.Color(colour); pos.push(x, y, z); col.push(c.r, c.g, c.b);
+  dat.push(size, Math.floor(Math.random() * 4), Math.random(), rim);
+}
+for (let i = 0; i < 420; i++) {                   // white border
+  const [hx, hz] = heart(i / 420 * Math.PI * 2); const s = HEART_SIZE / 16;
+  addFlower(hx * s + (Math.random() - 0.5) * 0.2, 0.3, hz * s + (Math.random() - 0.5) * 0.2, RIM_COLOUR, 0.5, 1);
+}
+for (let n = 0; n < FLOWERS;) {                   // colourful inside
+  const x = (Math.random() - 0.5) * HEART_SIZE * 2.2, z = (Math.random() - 0.5) * HEART_SIZE * 2.2;
+  if (!inHeart(x, z)) continue; n++;
+  addFlower(x, 0.15 + Math.random() * 0.3, z, FLOWER_COLOURS[n % FLOWER_COLOURS.length], 0.3 + Math.random() * 0.2, 0);
+}
+for (let n = 0; n < MEADOW;) {                    // dimmer meadow outside
+  const a = Math.random() * Math.PI * 2, r = HEART_SIZE * 1.3 + Math.random() * 20; const x = Math.cos(a) * r, z = Math.sin(a) * r;
+  if (inHeart(x, z)) continue; n++;
+  addFlower(x, 0.15 + Math.random() * 0.2, z, FLOWER_COLOURS[n % FLOWER_COLOURS.length], 0.3 + Math.random() * 0.15, -1);
+}
+const U = { uTime: { value: 0 }, uTex: { value: flowerTexture() }, uScale: { value: innerHeight * 1.2 * renderer.getPixelRatio() } };
+const fg = new THREE.BufferGeometry();
+fg.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+fg.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+fg.setAttribute('aDat', new THREE.Float32BufferAttribute(dat, 4));
+const flowers = new THREE.Points(fg, new THREE.ShaderMaterial({
+  uniforms: U, vertexColors: true, transparent: true, depthWrite: false,
+  vertexShader: `attribute vec4 aDat; uniform float uTime, uScale; varying vec3 vCol; varying vec2 vCell; varying float vB;
+    float hash(float n){ return fract(sin(n)*43758.5453); }
+    void main(){
+      vec4 mv = modelViewMatrix * vec4(position, 1.); gl_Position = projectionMatrix * mv;
+      gl_PointSize = min(aDat.x * uScale / -mv.z, 70.);
+      // fairy-light blinking: every flower switches on/off at its own random moments
+      float slot = floor(uTime * ${BLINK_SPEED.toFixed(1)} * (0.7 + aDat.z) + aDat.z * 50.);
+      float on = step(0.45, hash(slot * 13.1 + aDat.z * 91.7));
+      float rim = step(0.5, aDat.w);
+      vB = mix(0.05 + 0.85 * on, 0.9 + 0.15 * sin(uTime * 3. + aDat.z * 20.), rim) * (aDat.w < -0.5 ? 0.6 : 1.);
+      vCol = color; vCell = vec2(mod(aDat.y, 2.), floor(aDat.y / 2.));
+    }`,
+  fragmentShader: `uniform sampler2D uTex; varying vec3 vCol; varying vec2 vCell; varying float vB;
+    void main(){ vec2 uv = (vCell + vec2(gl_PointCoord.x, 1. - gl_PointCoord.y)) / 2.;
+      vec4 t = texture2D(uTex, uv); if (t.a < 0.05) discard; gl_FragColor = vec4(vCol * t.rgb * vB, t.a); }`,
+}));
+scene.add(flowers);
+
+// ---------------------------------------------------------------- butterflies (always a gap above the flowers)
+const bf = []; const bTex = butterflyTexture();
+for (let i = 0; i < BUTTERFLIES; i++) {
+  const m = new THREE.Sprite(new THREE.SpriteMaterial({ map: bTex, color: FLOWER_COLOURS[i % FLOWER_COLOURS.length], blending: THREE.AdditiveBlending, depthWrite: false }));
+  m.userData = { r: 1 + Math.random() * HEART_SIZE, a: Math.random() * 6.28, h: 1.3 + Math.random() * 1.2, sp: 0.2 + Math.random() * 0.4, f: 12 + Math.random() * 8 };
+  scene.add(m); bf.push(m);
+}
+
+// ---------------------------------------------------------------- flowers that float into a picture
+let petals = null;
+let photoMesh = null;
+let photoAura = null;
+function buildPicture(img) {
+  if (petals) { scene.remove(petals); petals.geometry.dispose(); petals.material.dispose(); }
+  const PIC = 6, aspect = img.width / img.height;
+  const p = [], from = [], cl = [], d = [];
+  const palette = ['#ffd76a', '#ff80ba', '#c39aff', '#75dfff', '#fff2c4'].map(c => new THREE.Color(c));
+  for (let n = 0; n < PHOTO_PETALS; n++) {
+    const u = Math.random(), v = Math.random();
+    const edge = Math.min(u, 1-u, v, 1-v);
+    p.push((u-.5)*PIC*aspect, 1+(1-v)*PIC, 0.09);
+    let x,z;
+    do { x=(Math.random()-.5)*HEART_SIZE*2.2; z=(Math.random()-.5)*HEART_SIZE*2.2; } while (!inHeart(x,z));
+    from.push(x, .35+Math.random()*.25, z);
+    const c=palette[n%palette.length]; cl.push(c.r,c.g,c.b);
+    d.push(.025+Math.random()*.055, Math.random(), Math.random(), edge);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(p,3));
+  g.setAttribute('aFrom', new THREE.Float32BufferAttribute(from,3));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(cl,3));
+  g.setAttribute('aDat', new THREE.Float32BufferAttribute(d,4));
+  petals = new THREE.Points(g,new THREE.ShaderMaterial({
+    uniforms: {...U,uGo:{value:0},uReveal:{value:0}},
+    vertexColors:true, transparent:true, depthWrite:false,
+    blending:THREE.AdditiveBlending,
+    vertexShader:`attribute vec3 aFrom; attribute vec4 aDat;
+      uniform float uTime,uScale,uGo,uReveal;
+      varying vec3 vCol; varying float vAlpha;
+      void main(){
+        float w=smoothstep(aDat.z*.35,aDat.z*.35+.65,uGo);
+        float arc=sin(w*3.14159265);
+        vec3 P=mix(aFrom,position,w);
+        P+=arc*vec3(sin(aDat.y*40.+uTime*2.)*1.8,2.+aDat.y*2.,cos(aDat.y*40.+uTime*2.)*1.5);
+        float edge=1.-smoothstep(.015,.12,aDat.w);
+        P.xy+=uReveal*edge*.12*vec2(sin(uTime*1.5+aDat.y*40.),cos(uTime*1.3+aDat.y*40.));
+        vec4 mv=modelViewMatrix*vec4(P,1.);
+        gl_Position=projectionMatrix*mv;
+        float twinkle=.25+.75*pow(.5+.5*sin(uTime*(2.+aDat.y*4.)+aDat.z*50.),2.);
+        gl_PointSize=clamp(aDat.x*uScale/max(.1,-mv.z)*(0.7+twinkle*.6),1.,16.);
+        vCol=color;
+        vAlpha=smoothstep(0.,.10,uGo)*twinkle*mix(1.,edge*.85,uReveal);
+      }`,
+    fragmentShader:`varying vec3 vCol; varying float vAlpha;
+      void main(){
+        float r=length(gl_PointCoord-.5)*2.;
+        if(r>1.) discard;
+        float halo=exp(-5.*r*r)*(1.-smoothstep(.7,1.,r));
+        float core=exp(-30.*r*r);
+        gl_FragColor=vec4(vCol*1.5+vec3(core*.7),vAlpha*halo);
+      }`
+  }));
+  petals.frustumCulled=false;
+  petals.visible=false;
+  petals.renderOrder=101;
+  if (photoMesh) {
+    scene.remove(photoMesh);
+    photoMesh.geometry.dispose();
+    photoMesh.material.map.dispose();
+    photoMesh.material.dispose();
+}
+
+const photoTexture = new THREE.Texture(img);
+
+photoTexture.colorSpace = THREE.SRGBColorSpace;
+photoTexture.minFilter = THREE.LinearFilter;
+photoTexture.magFilter = THREE.LinearFilter;
+photoTexture.anisotropy =
+    renderer.capabilities.getMaxAnisotropy();
+
+photoTexture.needsUpdate = true;
+
+const photoGeometry = new THREE.PlaneGeometry(
+    PIC * img.width / img.height,
+    PIC
+);
+
+const photoMaterial = new THREE.MeshBasicMaterial({
+    map: photoTexture,
+    color: 0xffffff,
+    transparent: true,
+    opacity: 0,
+    toneMapped: false,
+    fog: false,
+    depthWrite: false,
+    side: THREE.DoubleSide
+});
+photoMaterial.onBeforeCompile = (shader) => {
+
+    shader.fragmentShader = shader.fragmentShader.replace(
+        '#include <map_fragment>',
+        `
+        #include <map_fragment>
+
+        vec2 uv = vMapUv;
+
+        float edge = min(
+            min(uv.x, 1.0 - uv.x),
+            min(uv.y, 1.0 - uv.y)
+        );
+
+        float mask = smoothstep(0.0, 0.09, edge);
+
+        diffuseColor.a *= mask;
+        `
+    );
+};
+
+photoMesh = new THREE.Mesh(
+    photoGeometry,
+    photoMaterial
+);
+
+photoMesh.position.set(0, 1 + PIC / 2, 0.05);
+photoMesh.renderOrder = 100;
+photoMesh.visible = false;
+
+scene.add(photoMesh);
+  scene.add(petals); controls.enabled = false;
+  if (photoAura) {
+    scene.remove(photoAura);
+    photoAura.material.map.dispose();
+    photoAura.material.dispose();
+}
+
+const ac = document.createElement('canvas');
+ac.width = ac.height = 512;
+
+const ctx = ac.getContext('2d');
+
+const gradient = ctx.createRadialGradient(
+    256, 256, 40,
+    256, 256, 256
+);
+
+gradient.addColorStop(0, 'rgba(255,215,150,0.5)');
+gradient.addColorStop(0.4, 'rgba(255,130,190,0.35)');
+gradient.addColorStop(0.7, 'rgba(190,100,255,0.15)');
+gradient.addColorStop(1, 'rgba(190,100,255,0)');
+
+ctx.fillStyle = gradient;
+ctx.fillRect(0, 0, 512, 512);
+
+photoAura = new THREE.Sprite(
+    new THREE.SpriteMaterial({
+        map: new THREE.CanvasTexture(ac),
+        transparent: true,
+        opacity: 0,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending
+    })
+);
+
+photoAura.position.set(0, 4, -0.5);
+photoAura.scale.set(11, 11, 1);
+photoAura.visible = false;
+
+scene.add(photoAura);
+}
+const audio=document.getElementById('music'), intro=document.getElementById('intro'), enter=document.getElementById('enter'), status=document.getElementById('status'), poetry=document.getElementById('poetry');
+let running=false;
+const captions=[[21.96, "You feel like mine, even when you’re not."], [27.05, "You feel like mine, even when you’re not."], [32.16, "Whatever you’ve done, how did you do it?"], [37.23, "You’ve bound my soul in such a way."], [42.34, "Even if I try, I can’t understand."], [47.01, ""], [47.47, "You feel like the sun of my mornings."], [52.57, "You feel like mine, even when you’re not."], [57.07, "You feel like mine, even when you’re not."], [62.78, "You feel like mine, even when you’re not."], [69.52, ""], [69.77, "Make me yours, my love."], [74.9, "Make me yours, my love."], [80.08, "Make me yours, my love."], [85.14, "Make a home in the city of my heart."], [90.25, ""], [113.39, "At your touch…"], [118.42, "Even the faded seasons fill with colour."], [124.36, ""], [126.67, "At your touch…"], [133.83, "Even the faded seasons fill with colour."], [138.91, "Why does walking towards you…"], [144.06, "…make my feet feel as though they have wings?"], [147.02, "The rest of the world no longer matters to me."], [152.15, "Let your name alone sustain me."], [157.4, "I am so entwined that I cannot untangle myself."], [161.96, ""], [164.91, "Even your untrue words feel true."], [170.06, "You feel like mine, even when you’re not."], [175.17000000000002, "You feel like mine, even when you’re not."], [180.28, "You feel like mine, even when you’re not."], [187.24, "Make me yours, my love."], [188.95, ""], [192.33, "Make me yours, my love."], [197.49, "Make me yours, my love."], [202.59, "Make a home in the city of my heart."]];
+document.getElementById('photo').onchange=e=>{const f=e.target.files[0];if(!f)return;enter.disabled=true;status.textContent='Loading photo…';const img=new Image(),url=URL.createObjectURL(f);img.onload=()=>{try{buildPicture(img);enter.disabled=false;status.textContent='Your surprise is ready';}catch(err){status.textContent='Could not prepare photo';console.error(err);}finally{URL.revokeObjectURL(url);}};img.onerror=()=>{URL.revokeObjectURL(url);status.textContent='Choose another photo';};img.src=url;};
+async function begin(){if(!petals)return;try{audio.currentTime=0;await audio.play();running=true;controls.enabled=false;intro.style.opacity='0';intro.style.pointerEvents='none';document.getElementById('ui').style.display='flex';}catch(err){status.textContent='Music could not play. Check the MP3 file and try again.';console.error(err);}}
+enter.onclick=begin;document.getElementById('replay').onclick=begin;
+document.getElementById('mute').onclick=e=>{audio.muted=!audio.muted;e.target.textContent=audio.muted?'🔇 Muted':'🔊 Sound';};
+const CAPTION_OFFSET = 0; // positive = earlier captions
+function updateCaption(t){t += CAPTION_OFFSET;let i=-1;for(let j=0;j<captions.length;j++){if(captions[j][0]<=t)i=j;else break;}if(i<0||audio.ended||!captions[i][1]){poetry.style.opacity=0;return;}const a=captions[i][0],b=captions[i+1]?.[0]??audio.duration;poetry.className=i%2?'right':'left';poetry.textContent=captions[i][1];poetry.style.opacity=Math.max(0,Math.min(1,(t-a)/.18,(b-t)/.30));}
+function cameraAt(t) {
+  const k = Math.min(t / SPIRAL_TIME, 1), e = 1 - (1 - k) ** 2.2, a = -Math.PI * 2 * (1 - e);
+  const r = 1 + 9 * e, h = 1.2 + 34 * (1 - e) ** 1.5;
+  camera.position.set(Math.sin(a) * r, h, Math.cos(a) * r); camera.lookAt(0, 0.4 * e, 0);
+}
+
+addEventListener('resize', () => {
+  camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth, innerHeight); composer.setSize(innerWidth, innerHeight); U.uScale.value = innerHeight * 1.2 * renderer.getPixelRatio();
+});
+
+// Instrumental birthday interlude: entirely driven by the audio clock.
+const magicCanvas=document.getElementById('birthdayMagic');
+const magicCtx=magicCanvas.getContext('2d');
+const wish=document.getElementById('birthdayWish');
+const clamp01=x=>Math.max(0,Math.min(1,x));
+const easeMagic=x=>{x=clamp01(x);return x*x*(3-2*x);};
+const magicRand=n=>{const x=Math.sin(n*127.1+311.7)*43758.5453;return x-Math.floor(x);};
+function drawBirthdayMagic(t){
+ const w=innerWidth,h=innerHeight,dpr=Math.min(devicePixelRatio,2);
+ if(magicCanvas.width!==Math.round(w*dpr)||magicCanvas.height!==Math.round(h*dpr)){magicCanvas.width=Math.round(w*dpr);magicCanvas.height=Math.round(h*dpr);}
+ const c=magicCtx;c.setTransform(dpr,0,0,dpr,0,0);c.clearRect(0,0,w,h);
+ wish.style.opacity='0';
+ if(t<91||t>=113||audio.ended)return;
+ const q=t-91, end=easeMagic((22-q)/2), cx=w/2,cy=h*.53;
+ c.globalCompositeOperation='source-over';
+ // Soft meadow glow, not a flash.
+ const glow=c.createRadialGradient(cx,h*.87,0,cx,h*.87,w*.65);
+ glow.addColorStop(0,`rgba(255,170,100,${.13*easeMagic(q/3)*end})`);glow.addColorStop(1,'rgba(255,170,100,0)');c.fillStyle=glow;c.fillRect(0,0,w,h);
+ // Petals rise in successive waves, leaving the central portrait clear.
+ for(let i=0;i<130;i++){
+  const age=q-3-magicRand(i+4)*9;if(age<0||age>9)continue;
+  const side=i%2?1:-1, u=age/9, x=cx+side*(w*(.23+.23*magicRand(i+200))+Math.sin(age*1.2+i)*w*.045), y=h*(.96-u*.91)+Math.sin(i)*18;
+  c.save();c.translate(x,y);c.rotate(i+age*.8);c.globalAlpha=Math.sin(Math.PI*u)*end*.8;c.fillStyle=i%3?'#ff9fc8':'#ffe0a0';c.shadowColor=c.fillStyle;c.shadowBlur=8;c.beginPath();c.ellipse(0,0,2+magicRand(i)*3,5+magicRand(i+30)*5,0,0,Math.PI*2);c.fill();c.restore();
+ }
+ // A dotted heart frames the portrait rather than covering it.
+ const heartIn=easeMagic((q-8)/3), heartOut=easeMagic((19-q)/3), scale=Math.min(w/39,h/39);
+ for(let i=0;i<180;i++){
+  const a=i/180*Math.PI*2, hx=16*Math.sin(a)**3,hy=-(13*Math.cos(a)-5*Math.cos(2*a)-2*Math.cos(3*a)-Math.cos(4*a));
+  const x=cx+hx*scale*(1+.06*(1-heartIn)),y=cy+hy*scale;
+  c.globalAlpha=heartIn*heartOut*(.4+.6*Math.sin(i*2+q*3)**2);c.fillStyle=i%3?'#ffb5d8':'#ffe4a6';c.shadowColor=c.fillStyle;c.shadowBlur=9;c.beginPath();c.arc(x,y,1.2+magicRand(i+600)*1.5,0,Math.PI*2);c.fill();
+ }
+ c.shadowBlur=0;c.globalAlpha=1;
+ const textIn=easeMagic((q-11)/3),textOut=easeMagic((20-q)/2);
+ wish.style.opacity=String(textIn*textOut);wish.style.transform=`translateY(${(1-textIn)*12}px)`;
+ // Sparkles gather and scatter around the birthday lettering.
+ for(let i=0;i<100;i++){
+  const a=magicRand(i+900)*Math.PI*2, spread=q<14?1-textIn:1-textOut;
+  const x=cx+(magicRand(i+1000)-.5)*Math.min(w*.8,540)+Math.cos(a)*spread*90,y=h*.13+(magicRand(i+1100)-.5)*65+Math.sin(a)*spread*65;
+  c.globalAlpha=textIn*textOut*.75*(.5+.5*Math.sin(q*4+i)**2);c.fillStyle='#ffe2a1';c.beginPath();c.arc(x,y,1+magicRand(i+1200)*1.3,0,Math.PI*2);c.fill();
+ }
+ // Three brief shooting stars in the upper sky.
+ for(let i=0;i<3;i++){
+  const u=(q-15-i*1.1)/1.15;if(u<0||u>1)continue;
+  const x=w*(.12+i*.23+u*.24),y=h*(.12+i*.045+u*.12);
+  c.globalAlpha=Math.sin(Math.PI*u)*end;const g=c.createLinearGradient(x-80,y-35,x,y);g.addColorStop(0,'rgba(255,220,170,0)');g.addColorStop(1,'#fff0cf');c.strokeStyle=g;c.lineWidth=2;c.beginPath();c.moveTo(x-80,y-35);c.lineTo(x,y);c.stroke();
+ }
+ c.globalAlpha=1;
+}
+
+renderer.setAnimationLoop(() => {
+  if(!running)return; const t=audio.currentTime, T=t; U.uTime.value=T; updateCaption(t); drawBirthdayMagic(t);
+  const END = 15;
+  if (t < 9) cameraAt(Math.max(0,t-2));
+  else if(t<12) cameraAt(SPIRAL_TIME);
+  else if (t < END) {                          // rise up and look at the floating picture
+    cameraAt(SPIRAL_TIME); const k = (t - 12) / 3, e = k * k * (3 - 2 * k);
+    camera.position.lerp(new THREE.Vector3(0, 4, 12), e); camera.lookAt(0, 0.4 + 3.6 * e, 0);
+  } else if (!controls.enabled) {
+    if (petals) { camera.position.set(0, 4, 12); controls.target.set(0, 4, 0); } else controls.target.set(0, 0.4, 0);
+    controls.enabled = true;
+  }
+if (petals) {
+
+    const progress = THREE.MathUtils.clamp(
+        (t - 12) / 7, 0, 1
+    );
+
+    const fade = THREE.MathUtils.smoothstep(
+        t,
+        19,
+        21.7
+    );
+
+    petals.visible = t >= 12;
+
+    petals.material.uniforms.uGo.value = progress;
+    petals.material.uniforms.uReveal.value = fade;
+
+    if (photoMesh) {
+        photoMesh.visible = fade > 0;
+        photoMesh.material.opacity = fade;
+        photoMesh.material.depthWrite = false;
+    }
+
+    if (photoAura) {
+        photoAura.visible = fade > 0;
+
+        photoAura.material.opacity =
+            fade * (0.65 + Math.sin(T * 1.2) * 0.1);
+    }
+}  for (const b of bf) {                        // flutter in circles above the garden
+    const u = b.userData, a = u.a + T * u.sp;
+    b.position.set(Math.cos(a) * u.r, u.h + Math.sin(T * 1.3 + u.a) * 0.2, Math.sin(a) * u.r);
+    const flap = 0.35 + 0.65 * Math.abs(Math.sin(T * u.f)); b.scale.set(0.35 * flap, 0.3, 1);
+  }
+  controls.update(); composer.render();
+});
+</script>
+</body>
+</html> 
