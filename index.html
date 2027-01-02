@@ -18,12 +18,31 @@
   #credit { position: fixed; right: 12px; bottom: 10px; color: #f3dcea; font-size: 12px; opacity: .55; }
 
 #intro{position:fixed;inset:0;z-index:10;display:grid;place-items:center;text-align:center;background:radial-gradient(ellipse at 50% 65%,#32162f,#080610 70%);color:#ffe6ee;transition:opacity 2s;font-family:Georgia,serif}#intro h1{font-size:clamp(28px,5vw,48px);font-weight:normal}#intro p{line-height:1.8}#intro button,#intro label{display:inline-block;margin:8px;padding:14px 24px;border-radius:30px}button:disabled{opacity:.4;cursor:default}#intro small{display:block;color:#d8b3c8}#poetry{position:fixed;z-index:3;top:43%;width:28%;text-align:center;color:#ffe8ce;font:italic clamp(17px,2.2vw,36px)/1.5 Georgia,serif;text-shadow:0 0 18px #e5a1a0;pointer-events:none;white-space:pre-line;opacity:0;transition:opacity .05s}#poetry.left{left:3%}#poetry.right{right:3%}@media(max-width:650px){#poetry.left,#poetry.right{left:5%;right:auto;width:90%;top:15%;font-size:18px}}#ui{display:none}
+/* A quiet counter and a small invitation, away from the portrait. */
+#gardenDays{position:fixed;z-index:5;top:12px;right:12px;text-align:right;color:#ffe2ef;padding:9px 13px;border:1px solid #865b774d;border-radius:12px;background:#130e1bc9;backdrop-filter:blur(8px);font:12px system-ui,sans-serif;pointer-events:none}
+#gardenDays strong{display:block;font:500 23px Georgia,serif;letter-spacing:.04em;font-variant-numeric:tabular-nums}
+#gardenFinale{position:fixed;z-index:5;bottom:max(20px,env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);width:min(92vw,620px);text-align:center;pointer-events:none}
+#releaseFlowers{pointer-events:auto;background:#241426df;border-color:#b47a9d;color:#ffe0ec;border-radius:999px;padding:12px 24px;box-shadow:0 0 24px #e889b73b;font:italic 17px Georgia,serif}
+#releaseFlowers:hover{background:#47233e}
+#gardenMessage{color:#ffe6d6;text-shadow:0 2px 12px #000,0 0 15px #e5a1a0;background:linear-gradient(90deg,transparent,#0c0713db,transparent);padding:10px 8px;font:italic clamp(17px,2.5vw,28px)/1.45 Georgia,serif}
+#gardenMessage p{margin:5px 0}
+#gardenMessage.reveal p{animation:finaleFade 2s ease both}
+#gardenMessage.reveal p+p{animation-delay:3s}
+@keyframes finaleFade{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:translateY(0)}}
+[hidden]{display:none !important}
+@media(max-width:650px){#gardenDays{top:64px;right:10px;padding:6px 10px}#gardenDays strong{font-size:20px}#gardenFinale{bottom:max(18px,env(safe-area-inset-bottom))}}
+@media(prefers-reduced-motion:reduce){#gardenMessage.reveal p{animation:none}}
 </style>
 <script type="importmap">{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js", "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/" } }</script>
 </head>
 <body>
 <div id="intro"><div><div style="font-size:36px"></div><h1>A little surprise for you...</h1><p>Somewhere in my little universe,<br>there is still a garden that blooms just for you.</p><label>📷 Choose a photo<input id="photo" type="file" accept="image/*"></label><button id="enter" disabled>✨ Enter the garden</button><small id="status">Choose a photo to begin · Headphones recommended</small></div></div><div id="ui"><button id="replay">🌸 Play again</button><button id="mute">🔊 Sound</button></div><div id="poetry" aria-live="off"></div><audio id="music" preload="auto" src="Apna Bana Le.m4a"></audio>
 <canvas id="birthdayMagic"></canvas><div id="birthdayWish"><span>Happy Birthday</span><strong>Sooniya Bommai</strong></div><div id="credit"></div>
+<div id="gardenDays" hidden>Blooms of Silence<strong id="outerCount">0</strong></div>
+<div id="gardenFinale">
+  <button id="releaseFlowers" type="button" hidden>Give silence its wings ✨</button>
+  <div id="gardenMessage" hidden><p>Some flowers in my garden have been waiting for this little moment.</p><p>May this little garden always bring you a smile.</p></div>
+</div>
 <script type="module">
 // Floating flower garden: a heart-shaped meadow under a night sky. Every flower blinks like a fairy light,
 // butterflies fly above them, the camera spirals down from the sky, and then the flowers lift off and
@@ -37,7 +56,24 @@ import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 
 // ---------------------------------------------------------------- settings (change these!)
 const FLOWERS = 3500;                 // flowers inside the heart
-const MEADOW = 5500;                  // flowers around the heart
+// Each calendar day in India since 9 February 2024 adds exactly one outer flower.
+const START_DAY = Date.UTC(2024, 1, 9);
+const DAY_MS = 86400000;
+const STORAGE_KEY = 'flower-garden:released:v1';
+const indiaDate = new Intl.DateTimeFormat('en-CA', {
+  timeZone:'Asia/Kolkata', year:'numeric', month:'2-digit', day:'2-digit'
+});
+function getFlowerCount(now = new Date()) {
+  const parts = Object.fromEntries(indiaDate.formatToParts(now).map(p=>[p.type,p.value]));
+  return Math.max(0, Math.floor((Date.UTC(+parts.year,+parts.month-1,+parts.day)-START_DAY)/DAY_MS));
+}
+function loadRelease(){
+  try { return localStorage.getItem(STORAGE_KEY)==='yes'; } catch { return false; }
+}
+function saveRelease(){
+  try { localStorage.setItem(STORAGE_KEY,'yes'); } catch { /* This visit still works in private/restricted browsers. */ }
+}
+let released=loadRelease();
 const HEART_SIZE = 5;                 // how big the heart is
 const BLINK_SPEED = 3;                // fairy-light blinks per second
 const BUTTERFLIES = 70;
@@ -121,11 +157,6 @@ for (let n = 0; n < FLOWERS;) {                   // colourful inside
   if (!inHeart(x, z)) continue; n++;
   addFlower(x, 0.15 + Math.random() * 0.3, z, FLOWER_COLOURS[n % FLOWER_COLOURS.length], 0.3 + Math.random() * 0.2, 0);
 }
-for (let n = 0; n < MEADOW;) {                    // dimmer meadow outside
-  const a = Math.random() * Math.PI * 2, r = HEART_SIZE * 1.3 + Math.random() * 20; const x = Math.cos(a) * r, z = Math.sin(a) * r;
-  if (inHeart(x, z)) continue; n++;
-  addFlower(x, 0.15 + Math.random() * 0.2, z, FLOWER_COLOURS[n % FLOWER_COLOURS.length], 0.3 + Math.random() * 0.15, -1);
-}
 const U = { uTime: { value: 0 }, uTex: { value: flowerTexture() }, uScale: { value: innerHeight * 1.2 * renderer.getPixelRatio() } };
 const fg = new THREE.BufferGeometry();
 fg.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
@@ -150,6 +181,259 @@ const flowers = new THREE.Points(fg, new THREE.ShaderMaterial({
       vec4 t = texture2D(uTex, uv); if (t.a < 0.05) discard; gl_FragColor = vec4(vCol * t.rgb * vB, t.a); }`,
 }));
 scene.add(flowers);
+
+// The outer meadow is a different GPU point cloud so launching it never affects the heart.
+const counterPanel=document.getElementById('gardenDays');
+const counter=document.getElementById('outerCount');
+const releaseButton=document.getElementById('releaseFlowers');
+const gardenMessage=document.getElementById('gardenMessage');
+const replayButton=document.getElementById('replay');
+const reducedMotion=matchMedia('(prefers-reduced-motion: reduce)').matches;
+let meadow=null, meadowCount=0, finale=null, trails=null;
+let displayCount=-1;
+const numberFormat=new Intl.NumberFormat('en-IN');
+function setCounter(n){
+  if(n!==displayCount){displayCount=n;counter.textContent=numberFormat.format(n);}
+}
+function seededRandom(seed){
+  return function(){
+    seed=(seed+0x6D2B79F5)|0;
+    let t=Math.imul(seed^(seed>>>15),1|seed);
+    t=(t+Math.imul(t^(t>>>7),61|t))^t;
+    return ((t^(t>>>14))>>>0)/4294967296;
+  };
+}
+function disposeMeadow(){
+  if(!meadow)return;
+  scene.remove(meadow);meadow.geometry.dispose();meadow.material.dispose();meadow=null;
+}
+function rebuildMeadow(count){
+  disposeMeadow();
+  meadowCount=count;setCounter(count);
+  if(!count)return;
+  const random=seededRandom(20240209), p=[], c=[], d=[], alpha=[];
+  // The same seed and sequence preserve all older positions when one flower is added.
+  for(let i=0;i<count;i++){
+    let x,z;
+    do{
+      const a=random()*Math.PI*2,r=HEART_SIZE*1.3+random()*20;
+      x=Math.cos(a)*r;z=Math.sin(a)*r;
+    }while(inHeart(x,z));
+    const colour=new THREE.Color(FLOWER_COLOURS[i%FLOWER_COLOURS.length]);
+    p.push(x,.15+random()*.2,z);
+    c.push(colour.r,colour.g,colour.b);
+    d.push(.3+random()*.15,Math.floor(random()*4),random(),-1);
+    alpha.push(1);
+  }
+  const geometry=new THREE.BufferGeometry();
+  geometry.setAttribute('position',new THREE.Float32BufferAttribute(p,3).setUsage(THREE.DynamicDrawUsage));
+  geometry.setAttribute('color',new THREE.Float32BufferAttribute(c,3));
+  geometry.setAttribute('aDat',new THREE.Float32BufferAttribute(d,4).setUsage(THREE.DynamicDrawUsage));
+  geometry.setAttribute('aAlpha',new THREE.Float32BufferAttribute(alpha,1).setUsage(THREE.DynamicDrawUsage));
+  const material=flowers.material.clone();
+  material.uniforms={...U,uRelease:{value:0}};
+  material.vertexShader=material.vertexShader
+    .replace('attribute vec4 aDat;', 'attribute vec4 aDat; attribute float aAlpha; uniform float uRelease; varying float vAlpha;')
+    .replace('vCol = color;', 'vAlpha=aAlpha; vB=mix(vB,1.35,uRelease); vCol = color;');
+  material.fragmentShader=material.fragmentShader
+    .replace('uniform sampler2D uTex;', 'uniform sampler2D uTex; varying float vAlpha;')
+    .replace('if (t.a < 0.05)', 'if (t.a * vAlpha < 0.05)')
+    .replace('vCol * t.rgb * vB, t.a)', 'vCol * t.rgb * vB, t.a * vAlpha)');
+  meadow=new THREE.Points(geometry,material);
+  meadow.frustumCulled=false;
+  scene.add(meadow);
+}
+function refreshMeadow(){
+  if(released||finale)return;
+  const count=getFlowerCount();
+  if(count!==meadowCount||(!meadow&&count>0))rebuildMeadow(count);
+}
+refreshMeadow();
+setInterval(refreshMeadow,1000);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)refreshMeadow();});
+window.addEventListener('pageshow',refreshMeadow);
+function showGardenMessage(animate){
+  counterPanel.hidden=true;releaseButton.hidden=true;
+  gardenMessage.classList.toggle('reveal',animate);
+  gardenMessage.hidden=false;
+}
+function updateGardenUI(t){
+  if(finale)return;
+  if(released){if(gardenMessage.hidden)showGardenMessage(false);return;}
+  counterPanel.hidden=false;
+  releaseButton.hidden=t<15;
+}
+// Individual 3D sky rockets. Flowers gather, launch together as one rocket,
+// then separate into a full spherical floral firework. All timings use wall-clock time.
+const smooth=x=>{x=Math.max(0,Math.min(1,x));return x*x*(3-2*x);};
+const FIREWORK_GROUPS=16, GATHER_TIME=.75, FLIGHT_TIME=1.15, BURST_TIME=4.65;
+const SPARKS_PER_ROCKET=105;
+const skyPalette=['#ff78bd','#ffd16e','#ac95ff','#77dcff','#ff9c81','#fff3cb'];
+function makeTrails(count,colours){
+  const geo=new THREE.BufferGeometry(), coloursOut=[];
+  for(let i=0;i<count;i++)coloursOut.push(colours[i*3],colours[i*3+1],colours[i*3+2],0,0,0);
+  geo.setAttribute('position',new THREE.BufferAttribute(new Float32Array(count*6),3).setUsage(THREE.DynamicDrawUsage));
+  geo.setAttribute('color',new THREE.Float32BufferAttribute(coloursOut,3));
+  trails=new THREE.LineSegments(geo,new THREE.LineBasicMaterial({vertexColors:true,transparent:true,opacity:.8,blending:THREE.AdditiveBlending,depthWrite:false}));
+  trails.frustumCulled=false;scene.add(trails);
+}
+// Soft-edged glowing points; one draw call for rocket heads, trails, and glitter.
+function makeSkyLights(count){
+  const geo=new THREE.BufferGeometry();
+  for(const [name,size] of [['position',3],['color',3],['aLight',2]])
+    geo.setAttribute(name,new THREE.BufferAttribute(new Float32Array(count*size),size).setUsage(THREE.DynamicDrawUsage));
+  const mat=new THREE.ShaderMaterial({
+    uniforms:{uScale:U.uScale},vertexColors:true,transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,
+    vertexShader:`attribute vec2 aLight; uniform float uScale; varying vec3 vCol; varying float vAlpha;
+      void main(){vec4 mv=modelViewMatrix*vec4(position,1.);gl_Position=projectionMatrix*mv;
+      gl_PointSize=clamp(aLight.x*uScale/max(.1,-mv.z),1.5,85.);vCol=color;vAlpha=aLight.y;}`,
+    fragmentShader:`varying vec3 vCol; varying float vAlpha;
+      void main(){float r=length(gl_PointCoord-.5)*2.;if(r>1.||vAlpha<.005)discard;
+      float halo=exp(-4.5*r*r)*(1.-smoothstep(.65,1.,r));
+      float core=exp(-28.*r*r);
+      gl_FragColor=vec4(vCol*1.35+vec3(core*.8),vAlpha*halo);}`
+  });
+  const points=new THREE.Points(geo,mat);points.frustumCulled=false;points.renderOrder=20;scene.add(points);return points;
+}
+function rocketAt(g,u){
+  u=THREE.MathUtils.clamp(u,0,1);
+  return [THREE.MathUtils.lerp(g.lx,g.x,u)+Math.sin(Math.PI*u)*g.curve,
+    g.ly+(g.y-g.ly)*(1-Math.pow(1-u,1.28)),
+    THREE.MathUtils.lerp(g.lz,g.z,u)];
+}
+function burstAt(g,vx,vy,vz,b){
+  const spread=(1-Math.exp(-b*.9))/.9;
+  return [g.x+vx*spread,g.y+vy*spread-.22*b*b,g.z+vz*spread];
+}
+function startFinale(){
+  if(released||finale)return;
+  refreshMeadow();released=true;saveRelease();
+  releaseButton.hidden=true;replayButton.disabled=true;
+  if(!meadow||reducedMotion){
+    setCounter(0);disposeMeadow();meadowCount=0;showGardenMessage(!reducedMotion);replayButton.disabled=false;return;
+  }
+  const random=seededRandom(17012027), count=meadowCount;
+  const source=meadow.geometry.attributes.position.array.slice(), sizes=meadow.geometry.attributes.aDat.array.slice();
+  const groups=Math.min(FIREWORK_GROUPS,count), centers=[];
+  const xSlots=[-5.8,4.8,-1.2,6.1,-4.5,1.4];
+  for(let i=0;i<groups;i++){
+    // First thirteen: one distinct rocket every 1.75s. Last three: a grand finale.
+    const delay=i<13?1.55+i*1.75:23.0+(i-13)*.9;
+    const side=xSlots[i%xSlots.length], col=new THREE.Color(skyPalette[i%skyPalette.length]);
+    centers.push({delay,x:side+(random()-.5)*1.4,y:10.5+random()*4.8,z:-4-random()*6,
+      lx:side*.78,ly:.6,lz:-3.5,curve:(random()-.5)*2.6,col,
+      kind:i%3,orientation:random()*Math.PI*2});
+  }
+  const particles=[];
+  for(let i=0;i<count;i++){
+    const g=centers[i%groups], n=Math.floor(i/groups), total=Math.ceil((count-i%groups)/groups);
+    const a=n*2.399963+g.orientation, zz=1-2*(n+.5)/total, q=Math.sqrt(Math.max(0,1-zz*zz));
+    const speed=3.9+random()*1.4;
+    let vx=Math.cos(a)*q*speed,vy=zz*speed,vz=Math.sin(a)*q*speed;
+    if(g.kind===1){ // double ring: distinct crown and outer ring
+      const k=n%2?1:.66;vx=Math.cos(a)*speed*k;vy=Math.sin(a)*speed*k;vz=(random()-.5)*1.4;
+    }else if(g.kind===2){ // willow: golden branches gently fall
+      vx*=1.1;vy=vy*.7+1.35;vz*=1.1;
+    }
+    particles.push({g,vx,vy,vz,twist:random()*Math.PI*2});
+  }
+  const sparks=[];
+  for(const g of centers)for(let i=0;i<SPARKS_PER_ROCKET;i++){
+    const angle=random()*Math.PI*2, z=random()*2-1, q=Math.sqrt(1-z*z), speed=2+random()*4.8;
+    sparks.push({g,vx:Math.cos(angle)*q*speed,vy:z*speed,vz:Math.sin(angle)*q*speed,
+      phase:random()*Math.PI*2,size:.085+random()*.085,gold:i%3===0});
+  }
+  const lights=makeSkyLights(groups*29+sparks.length);
+  const duration=centers[groups-1].delay+GATHER_TIME+FLIGHT_TIME+BURST_TIME+2.2;
+  finale={start:performance.now(),source,sizes,particles,previous:source.slice(),centers,sparks,lights,
+    cameraStart:camera.position.clone(),targetStart:controls.target.clone(),controlsEnabled:controls.enabled,duration};
+  controls.enabled=false;
+  meadow.material.uniforms.uRelease.value=1;
+  makeTrails(count,meadow.geometry.attributes.color.array);
+}
+releaseButton.addEventListener('click',startFinale);
+function finishFinale(){
+  if(trails){scene.remove(trails);trails.geometry.dispose();trails.material.dispose();trails=null;}
+  const lights=finale.lights;scene.remove(lights);lights.geometry.dispose();lights.material.dispose();
+  disposeMeadow();meadowCount=0;setCounter(0);
+  camera.position.copy(finale.cameraStart);controls.target.copy(finale.targetStart);
+  camera.lookAt(controls.target);controls.enabled=finale.controlsEnabled;
+  finale=null;replayButton.disabled=false;showGardenMessage(true);
+}
+function updateFinale(){
+  if(!finale)return;
+  const f=finale, t=(performance.now()-f.start)/1000;
+  if(t>=f.duration){finishFinale();return;}
+  const zoom=Math.max(1,.85/camera.aspect);
+  const sky=new THREE.Vector3(0,10,33*zoom), skyTarget=new THREE.Vector3(0,7.5,0);
+  const amount=Math.min(smooth(t/1.45),smooth((f.duration-t)/2.0));
+  camera.position.copy(f.cameraStart).lerp(sky,amount);
+  controls.target.copy(f.targetStart).lerp(skyTarget,amount);camera.lookAt(controls.target);
+  const pos=meadow.geometry.attributes.position, dat=meadow.geometry.attributes.aDat, alpha=meadow.geometry.attributes.aAlpha;
+  const trail=trails.geometry.attributes.position;
+  let waiting=0;
+  for(let i=0;i<f.particles.length;i++){
+    const {g,vx,vy,vz,twist}=f.particles[i], age=t-g.delay,j=i*3;
+    const sx=f.source[j],sy=f.source[j+1],sz=f.source[j+2];
+    let x=sx,y=sy,z=sz,a=1,size=f.sizes[i*4], showTrail=false;
+    if(age<0){waiting++;}
+    else if(age<GATHER_TIME){
+      const u=age/GATHER_TIME,e=smooth(u);
+      x=THREE.MathUtils.lerp(sx,g.lx,e);z=THREE.MathUtils.lerp(sz,g.lz,e);
+      y=THREE.MathUtils.lerp(sy,g.ly,e)+Math.sin(Math.PI*u)*(.8+.35*Math.sin(twist));
+      a=1-smooth((u-.55)/.45);size*=1-.6*e;
+    }else if(age<GATHER_TIME+FLIGHT_TIME){
+      [x,y,z]=rocketAt(g,(age-GATHER_TIME)/FLIGHT_TIME);
+      a=0; // only ONE bright rocket head is visible during ascent
+    }else{
+      const b=age-GATHER_TIME-FLIGHT_TIME;
+      [x,y,z]=burstAt(g,vx,vy,vz,b);
+      a=smooth(b/.09)*(1-smooth((b-2.05)/(BURST_TIME-2.05)));
+      size*=.93+.45*Math.exp(-b*2);
+      showTrail=b>.08&&a>.06;
+    }
+    pos.setXYZ(i,x,y,z);dat.setX(i,size);alpha.setX(i,a);
+    const tail=i*6;
+    trail.array[tail]=x;trail.array[tail+1]=y;trail.array[tail+2]=z;
+    // Trails use analytical previous positions, independent of frame rate.
+    if(showTrail){
+      const b=age-GATHER_TIME-FLIGHT_TIME, q=Math.max(0,b-.18);
+      const [tx,ty,tz]=burstAt(g,vx,vy,vz,q);
+      trail.array[tail+3]=THREE.MathUtils.lerp(x,tx,a);
+      trail.array[tail+4]=THREE.MathUtils.lerp(y,ty,a);
+      trail.array[tail+5]=THREE.MathUtils.lerp(z,tz,a);
+    }else{trail.array[tail+3]=x;trail.array[tail+4]=y;trail.array[tail+5]=z;}
+  }
+  pos.needsUpdate=dat.needsUpdate=alpha.needsUpdate=trail.needsUpdate=true;
+  // Each rocket gets one bright head plus a tapered, sparkling trail sampled along its arc.
+  const lp=f.lights.geometry.attributes.position,lc=f.lights.geometry.attributes.color,la=f.lights.geometry.attributes.aLight;
+  let idx=0;
+  function light(x,y,z,col,size,a){lp.setXYZ(idx,x,y,z);lc.setXYZ(idx,col.r,col.g,col.b);la.setXY(idx,size,a);idx++;}
+  const gold=new THREE.Color('#ffe2a0'), white=new THREE.Color('#fff5db');
+  for(const g of f.centers){
+    const flight=t-g.delay-GATHER_TIME;
+    for(let k=0;k<29;k++){
+      const age=flight-k*.023, visible=age>=0&&age<=FLIGHT_TIME&&flight<=FLIGHT_TIME+.63;
+      const [x,y,z]=rocketAt(g,age/FLIGHT_TIME);
+      const tailFade=1-k/29;
+      light(x,y,z,k===0?white:gold,k===0?.58:.11+tailFade*.22,
+        visible?tailFade*(k===0?1:.82)*Math.max(0,1-Math.max(0,flight-FLIGHT_TIME)/.63):0);
+    }
+  }
+  for(const sp of f.sparks){
+    const b=t-sp.g.delay-GATHER_TIME-FLIGHT_TIME;
+    const [x,y,z]=burstAt(sp.g,sp.vx,sp.vy,sp.vz,Math.max(0,b));
+    const twinkle=.52+.48*Math.sin(b*12+sp.phase)**2;
+    const a=b>=0&&b<BURST_TIME?smooth(b/.07)*(1-smooth((b-1.0)/(BURST_TIME-1.0)))*twinkle:0;
+    light(x,y,z,sp.gold?gold:sp.g.col,sp.size*(1+.55*Math.exp(-Math.max(0,b)*2)),a);
+  }
+  lp.needsUpdate=lc.needsUpdate=la.needsUpdate=true;
+  setCounter(waiting);
+  if(waiting===0){
+    if(f.zeroAt===undefined)f.zeroAt=t;
+    if(t-f.zeroAt>.7)counterPanel.hidden=true;
+  }
+}
 
 // ---------------------------------------------------------------- butterflies (always a gap above the flowers)
 const bf = []; const bTex = butterflyTexture();
@@ -390,9 +674,13 @@ function drawBirthdayMagic(t){
 }
 
 renderer.setAnimationLoop(() => {
-  if(!running)return; const t=audio.currentTime, T=t; U.uTime.value=T; updateCaption(t); drawBirthdayMagic(t);
+  if(!running)return; const t=audio.currentTime, T=t; U.uTime.value=T; updateCaption(t);
+  drawBirthdayMagic(finale?-1:t);
+  if(finale)poetry.style.opacity=0;
+  updateGardenUI(t);
   const END = 15;
-  if (t < 9) cameraAt(Math.max(0,t-2));
+  if(finale)updateFinale();
+  else if (t < 9) cameraAt(Math.max(0,t-2));
   else if(t<12) cameraAt(SPIRAL_TIME);
   else if (t < END) {                          // rise up and look at the floating picture
     cameraAt(SPIRAL_TIME); const k = (t - 12) / 3, e = k * k * (3 - 2 * k);
@@ -435,7 +723,7 @@ if (petals) {
     b.position.set(Math.cos(a) * u.r, u.h + Math.sin(T * 1.3 + u.a) * 0.2, Math.sin(a) * u.r);
     const flap = 0.35 + 0.65 * Math.abs(Math.sin(T * u.f)); b.scale.set(0.35 * flap, 0.3, 1);
   }
-  controls.update(); composer.render();
+  if(!finale)controls.update(); composer.render();
 });
 </script>
 </body>
